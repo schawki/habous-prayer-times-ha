@@ -12,6 +12,8 @@
  *   show_comparison: false                                 # Habous time and calculated time side by side
  *   show_hijri: true                                       # Hijri date line above the table
  *   hijri_language: card                                   # card (language of the card), ar (Arabic) or both
+ *   follow_viewer: false                                   # true: the times of the person logged in, where they are
+ *                                                          # (`entity` is used when that person has no sensor)
  */
 
 const DOMAIN = "habous_prayer_times";
@@ -36,6 +38,7 @@ const TEXT = {
     e_details: "Afficher ville, distance et source",
     e_relative: "Temps relatif", e_compact: "Condensé (+14h25 / −0h14)", e_long: "Détaillé (il y a 14 heures…)",
     cmp_repo: "Habous", cmp_calc: "calcul", e_comparison: "Comparer l'heure Habous et l'heure calculée",
+    e_follow: "Lieu de la personne qui regarde (sinon le capteur ci-dessus)",
     e_hijri: "Afficher la date hijri", e_hijri_lang: "Langue de la date hijri",
     e_hijri_card: "Langue de la carte", e_hijri_ar: "Arabe", e_hijri_both: "Langue de la carte et arabe",
     hijri_months: ["Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Awwal", "Jumada al-Thani", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qa'dah", "Dhu al-Hijjah"],
@@ -55,6 +58,7 @@ const TEXT = {
     e_details: "Show city, distance and source",
     e_relative: "Relative time", e_compact: "Compact (+14:25 / −0:14)", e_long: "Long (14 hours ago…)",
     cmp_repo: "Habous", cmp_calc: "calculated", e_comparison: "Compare Habous time and calculated time",
+    e_follow: "Place of the person viewing (otherwise the sensor above)",
     e_hijri: "Show the Hijri date", e_hijri_lang: "Hijri date language",
     e_hijri_card: "Card language", e_hijri_ar: "Arabic", e_hijri_both: "Card language and Arabic",
     hijri_months: ["Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Awwal", "Jumada al-Thani", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qa'dah", "Dhu al-Hijjah"],
@@ -76,6 +80,7 @@ TEXT.ar = {
   e_details: "إظهار المدينة والمسافة والمصدر",
   e_relative: "الوقت النسبي", e_compact: "مختصر (+14h25 / −0h14)", e_long: "مفصّل (منذ 14 ساعة…)",
   cmp_repo: "الأوقاف", cmp_calc: "حساب", e_comparison: "مقارنة وقت الأوقاف بالوقت المحسوب",
+  e_follow: "مكان الشخص الذي يشاهد (وإلا فالمستشعر أعلاه)",
   e_hijri: "إظهار التاريخ الهجري", e_hijri_lang: "لغة التاريخ الهجري",
   e_hijri_card: "لغة البطاقة", e_hijri_ar: "العربية", e_hijri_both: "لغة البطاقة والعربية",
   hijri_months: ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"],
@@ -132,6 +137,18 @@ function placeSensors(hass, entityId) {
     if (key) out[key] = st;
   }
   return out;
+}
+
+/** A sensor of the place of the person linked to the logged-in user, or null (no person, or no sensor for that person). */
+function viewerSensor(hass) {
+  const uid = hass.user && hass.user.id;
+  if (!uid) return null;
+  const person = Object.keys(hass.states).find((id) => id.startsWith("person.") && hass.states[id].attributes.user_id === uid);
+  if (!person) return null;
+  return Object.keys(hass.states).find((id) => {
+    const a = id.startsWith("sensor.") && hass.states[id].attributes;
+    return a && a.entity === person && "habous_city" in a && a.prayer !== undefined;
+  }) || null;
 }
 
 class HabousPrayerCard extends HTMLElement {
@@ -259,9 +276,10 @@ class HabousPrayerCard extends HTMLElement {
     this._root.querySelector("ha-card").setAttribute("dir", lang === "ar" ? "rtl" : "ltr");
     const el = this._root.getElementById("c");
     const cfg = this._config;
-    if (!cfg.entity) { el.innerHTML = `<div class="msg">${t.missing}</div>`; return; }
-    const sensors = placeSensors(this._hass, cfg.entity);
-    if (!sensors) { el.innerHTML = `<div class="msg">${t.unavailable} (${cfg.entity})</div>`; return; }
+    const entity = (cfg.follow_viewer && viewerSensor(this._hass)) || cfg.entity;
+    if (!entity) { el.innerHTML = `<div class="msg">${t.missing}</div>`; return; }
+    const sensors = placeSensors(this._hass, entity);
+    if (!sensors) { el.innerHTML = `<div class="msg">${t.unavailable} (${entity})</div>`; return; }
 
     const next = sensors.next_prayer;
     const attrs = (next || sensors.fajr || {}).attributes || {};
@@ -339,14 +357,15 @@ class HabousPrayerCardEditor extends HTMLElement {
     const lang = ((this._hass.locale?.language || this._hass.language) || "en").slice(0, 2);
     const t = TEXT[lang] || TEXT.en;
     const labels = {
-      entity: t.e_entity, title: t.e_title, show_sunrise: t.e_sunrise, show_details: t.e_details,
+      entity: t.e_entity, follow_viewer: t.e_follow, title: t.e_title, show_sunrise: t.e_sunrise, show_details: t.e_details,
       relative_style: t.e_relative, show_comparison: t.e_comparison,
       show_hijri: t.e_hijri, hijri_language: t.e_hijri_lang,
     };
     this._form.hass = this._hass;
     this._form.data = { show_sunrise: true, show_details: true, show_hijri: true, ...this._config };
     this._form.schema = [
-      { name: "entity", required: true, selector: { entity: { domain: "sensor", integration: DOMAIN } } },
+      { name: "entity", required: !this._config.follow_viewer, selector: { entity: { domain: "sensor", integration: DOMAIN } } },
+      { name: "follow_viewer", selector: { boolean: {} } },
       { name: "title", selector: { text: {} } },
       { name: "show_sunrise", selector: { boolean: {} } },
       { name: "show_details", selector: { boolean: {} } },

@@ -59,7 +59,10 @@ relative_style: compact    # compact (+14h25 / −0h14 in French and Arabic, +14
 show_comparison: false     # true: "Habous 05:01 · calculated 05:02 (+1)" under each prayer
 show_hijri: true           # Hijri date above the table (default true)
 hijri_language: card       # card (language of the card, transliterated month names), ar (Arabic) or both
+follow_viewer: false       # true: the times of the person logged in, where they are (since 0.8.0)
 ```
+
+With `follow_viewer: true`, the card shows the sensors of the person linked to the logged-in user, so each member of the household sees their own times, wherever they are. If that user has no person, or the person has no sensor in the integration, the card shows `entity`.
 
 ## Installation via HACS
 

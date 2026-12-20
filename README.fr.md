@@ -59,7 +59,10 @@ relative_style: compact       # compact (+14h25 / −0h14, défaut ; +14:25 en a
 show_comparison: false        # true : « Habous 05:01 · calcul 05:02 (+1) » sous chaque prière
 show_hijri: true              # date hijri au-dessus du tableau (par défaut true)
 hijri_language: card          # card (langue de la carte, noms de mois translittérés), ar (arabe) ou both
+follow_viewer: false          # true : les horaires de la personne connectée, là où elle se trouve (depuis 0.8.0)
 ```
+
+Avec `follow_viewer: true`, la carte affiche les capteurs de la personne liée au compte connecté : chaque membre du foyer voit ses propres horaires, où qu'il soit. Si ce compte n'a pas de personne, ou si la personne n'a pas de capteur dans l'intégration, la carte affiche `entity`.
 
 ## Installation via HACS
 
